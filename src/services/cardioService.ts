@@ -3,8 +3,21 @@ import { buildLocalDateTimeIso, localDateKeyFromInstant, normalizeDateKey, norma
 import { integerOrNull, numberOrNull, parseDurationSeconds, slug } from '../utils/durations';
 import { cardioStatusAfterDeletingLinkedExecution, rankGymImportCandidates, withOptionalWorkoutLink } from '../domain/gymSession';
 import { assertImportDateValue, assertImportTimeValue, assertReasonableImportDate, assertSafeImportPayload, boundedInteger, boundedNumber, boundedText } from '../utils/importSecurity';
+import {
+  CARDIO_ACTIVITY_TYPES,
+  CARDIO_DISTANCE_SOURCES,
+  CARDIO_IMPORT_METHODS,
+  IMPORT_CONFIDENCE_VALUES,
+  normalizeEnumField,
+} from './importEnums';
 
-const VALID_ACTIVITY_TYPES = new Set(['treadmill', 'outdoor_run', 'walk', 'stairs', 'bike', 'elliptical', 'other']);
+export {
+  CARDIO_ACTIVITY_TYPES,
+  CARDIO_DISTANCE_SOURCES,
+  CARDIO_IMPORT_METHODS,
+  IMPORT_CONFIDENCE_VALUES,
+};
+
 const CARDIO_CAP_SECONDS = 20 * 60;
 
 export async function listCardioSessions(userId, limit = 30) {
@@ -105,7 +118,7 @@ export async function saveManualCardioSession(userId, payload) {
     source_app: payload.source_app ?? 'Atleta Híbrido',
     device_name: payload.device_name ?? null,
     distance_km: numberOrNull(payload.distance_km),
-    distance_source: payload.distance_source ?? (payload.distance_km == null ? null : 'manual'),
+    distance_source: normalizeDistanceSource(payload.distance_source, numberOrNull(payload.distance_km), 'manual'),
     duration_seconds: durationSeconds,
     active_kcal: integerOrNull(payload.active_kcal),
     total_kcal: integerOrNull(payload.total_kcal),
@@ -226,7 +239,7 @@ export function normalizeCardioImportPayload(raw) {
     source_app: sourceApp,
     device_name: deviceName,
     distance_km: distanceKm,
-    distance_source: boundedText(raw.distance_source ?? raw.distanceSource, 'Origem da distância', 80) ?? (distanceKm == null ? null : 'wearable'),
+    distance_source: normalizeDistanceSource(raw.distance_source ?? raw.distanceSource, distanceKm, 'wearable'),
     duration_seconds: safeDurationSeconds,
     active_kcal: boundedInteger(integerOrNull(raw.active_kcal ?? raw.activeKcal ?? raw.kcal_active ?? raw.kcalAtiva), 'Kcal ativas', 0, 100_000),
     total_kcal: boundedInteger(integerOrNull(raw.total_kcal ?? raw.totalKcal), 'Kcal totais', 0, 100_000),
@@ -293,7 +306,16 @@ function normalizeActivityType(input) {
   if (['escada', 'stairs', 'stair_climber'].includes(normalized)) return 'stairs';
   if (['bike', 'bicicleta', 'cycling', 'cycle'].includes(normalized)) return 'bike';
   if (['eliptico', 'elliptical'].includes(normalized)) return 'elliptical';
-  return VALID_ACTIVITY_TYPES.has(normalized) ? normalized : 'other';
+  return (CARDIO_ACTIVITY_TYPES as readonly string[]).includes(normalized) ? normalized : 'other';
+}
+
+function normalizeDistanceSource(value, distanceKm, defaultWhenHasDistance: 'wearable' | 'manual') {
+  return normalizeEnumField(
+    value,
+    'distance_source',
+    CARDIO_DISTANCE_SOURCES,
+    distanceKm == null ? null : defaultWhenHasDistance,
+  );
 }
 
 function labelForActivity(type) {
@@ -334,12 +356,12 @@ function toPaceSeconds(value) {
 
 function normalizeConfidence(value) {
   const raw = String(value || 'manual_review').toLowerCase();
-  return ['low', 'medium', 'high', 'manual_review'].includes(raw) ? raw : 'manual_review';
+  return (IMPORT_CONFIDENCE_VALUES as readonly string[]).includes(raw) ? raw : 'manual_review';
 }
 
 function normalizeImportMethod(value) {
   const method = String(value ?? 'screenshot_json').toLowerCase();
-  return ['manual', 'screenshot_json', 'health_connect_inferred', 'other'].includes(method) ? method : 'other';
+  return (CARDIO_IMPORT_METHODS as readonly string[]).includes(method) ? method : 'other';
 }
 
 function normalizeHeartRateZones(value) {

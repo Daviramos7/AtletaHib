@@ -7,6 +7,7 @@ import { findStrengthGymCandidates, isStrengthWearableImportShape, normalizeWear
 import { formatDatePtBr, localDateKeyFromInstant, normalizeDateKey, todayLocalKey } from '../utils/dates';
 import { formatDurationClock } from '../utils/durations';
 import { parseImportJson } from '../utils/importSecurity';
+import { noticeText } from '../utils/notices';
 
 const CARDIO_EXAMPLE = `{
   "type": "cardio_session",
@@ -248,6 +249,7 @@ export default function ImportJsonView({ userId, onError }) {
   const [resolvedKind, setResolvedKind] = useState(null);
   const [busy, setBusy] = useState(false);
   const [linkCandidates, setLinkCandidates] = useState([]);
+  const [importError, setImportError] = useState<string | null>(null);
   const previewDateWarning = preview ? buildImportDateWarning(resolvedKind, preview) : null;
 
   const config = getImportType(kind);
@@ -287,6 +289,7 @@ export default function ImportJsonView({ userId, onError }) {
 
   async function handlePreview() {
     try {
+      setImportError(null);
       const raw = parseJson();
       const targetKind = resolveKind(raw);
       const normalized = normalizeByKind(targetKind, raw);
@@ -296,16 +299,19 @@ export default function ImportJsonView({ userId, onError }) {
       setLinkCandidates(await findLinkCandidates(targetKind, normalized));
       onError?.(`JSON validado como ${getImportType(targetKind).label}.`);
     } catch (err: any) {
+      const message = noticeText(err?.message ?? err);
       setPreview(null);
       setResolvedKind(null);
       setLinkCandidates([]);
-      onError?.(err.message);
+      setImportError(message);
+      onError?.(message);
     }
   }
 
   async function handleImport() {
     try {
       setBusy(true);
+      setImportError(null);
       const raw = parseJson();
       const targetKind = resolveKind(raw);
       const normalized = normalizeByKind(targetKind, raw);
@@ -331,9 +337,12 @@ export default function ImportJsonView({ userId, onError }) {
       setPreview(null);
       setResolvedKind(null);
       setLinkCandidates([]);
+      setImportError(null);
       onError?.(`${getImportType(targetKind).label} importado com sucesso.`);
     } catch (err: any) {
-      onError?.(err.message);
+      const message = noticeText(err?.message ?? err);
+      setImportError(message);
+      onError?.(message);
     } finally {
       setBusy(false);
     }
@@ -342,6 +351,7 @@ export default function ImportJsonView({ userId, onError }) {
   async function handleImportChoice(workoutSessionId) {
     try {
       setBusy(true);
+      setImportError(null);
       const raw = parseJson();
       const targetKind = resolveKind(raw);
       const normalized = normalizeByKind(targetKind, raw);
@@ -352,9 +362,12 @@ export default function ImportJsonView({ userId, onError }) {
       setPreview(null);
       setResolvedKind(null);
       setLinkCandidates([]);
+      setImportError(null);
       onError?.(workoutSessionId ? 'JSON importado e vinculado à sessão escolhida.' : 'JSON importado como sessão separada.');
     } catch (err: any) {
-      onError?.(err.message);
+      const message = noticeText(err?.message ?? err);
+      setImportError(message);
+      onError?.(message);
     } finally {
       setBusy(false);
     }
@@ -371,6 +384,7 @@ export default function ImportJsonView({ userId, onError }) {
     setPreview(null);
     setResolvedKind(null);
     setLinkCandidates([]);
+    setImportError(null);
   }
 
   async function copyPromptHint() {
@@ -399,6 +413,7 @@ export default function ImportJsonView({ userId, onError }) {
               setPreview(null);
               setResolvedKind(null);
               setLinkCandidates([]);
+              setImportError(null);
             }}>
               {item.label}
             </button>
@@ -447,6 +462,7 @@ export default function ImportJsonView({ userId, onError }) {
             setPreview(null);
             setResolvedKind(null);
             setLinkCandidates([]);
+            setImportError(null);
           }}
           placeholder="Cole o JSON aqui"
         />
@@ -455,6 +471,12 @@ export default function ImportJsonView({ userId, onError }) {
           <button className="ghost-btn" type="button" onClick={handlePreview} disabled={!jsonText.trim()}>Conferir dados</button>
           {!linkCandidates.length && <button className="primary-btn" type="button" onClick={handleImport} disabled={!preview || busy}><Plus size={16} /> Importar</button>}
         </div>
+
+        {importError && (
+          <div className="alert error" role="alert">
+            {importError}
+          </div>
+        )}
 
         {preview && (
           <div className="json-preview-v364">

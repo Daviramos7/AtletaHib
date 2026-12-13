@@ -12,11 +12,13 @@ Regras obrigatórias:
 3. `start_time` usa HH:mm. A duração é obrigatória em `duration_seconds` ou `duration_text` com unidade explícita; nunca use `duration` numérico ambíguo.
 4. Preserve a duração real, inclusive acima de 20 minutos. O teto de 20 minutos é de prescrição, não de registro.
 5. `activity_type` deve ser treadmill, outdoor_run, walk, stairs, bike, elliptical ou other.
-6. `counts_toward_daily_totals` deve ser false. Kcal da sessão não entram novamente nos totais diários.
-7. Para wearable/app conectado, `metrics_may_already_exist_in_health_connect` deve ser true.
-8. `confidence` deve ser high, medium, low ou manual_review.
-9. Não envie `user_id`, `id`, `workout_session_id` ou `dedupe_key`. O vínculo com a Academia é escolhido dentro do app.
-10. Métricas de wearable são estimativas, não diagnóstico.
+6. `distance_source` deve ser treadmill (distância do painel da esteira), wearable (relógio/app), manual (digitado) ou null (sem distância).
+7. `import_method` deve ser manual, screenshot_json, health_connect_inferred ou other (use screenshot_json para print).
+8. `counts_toward_daily_totals` deve ser false. Kcal da sessão não entram novamente nos totais diários.
+9. Para wearable/app conectado, `metrics_may_already_exist_in_health_connect` deve ser true.
+10. `confidence` deve ser high, medium, low ou manual_review.
+11. Não envie `user_id`, `id`, `workout_session_id` ou `dedupe_key`. O vínculo com a Academia é escolhido dentro do app.
+12. Métricas de wearable são estimativas, não diagnóstico.
 
 Formato:
 

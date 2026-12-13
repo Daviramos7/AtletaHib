@@ -15,8 +15,9 @@ Regras obrigatórias:
 6. Preserve divergências entre horários e duração em `warnings`; não ajuste silenciosamente.
 7. `replaces_health_connect_sleep` e `counts_toward_daily_totals` devem ser true. `metrics_may_already_exist_in_health_connect` deve ser true para fontes conectadas.
 8. `confidence` deve ser high, medium, low ou manual_review.
-9. Não envie `user_id`, `id` ou `dedupe_key`.
-10. Sono, FC, SpO2 e pontuações do wearable são estimativas, não diagnóstico.
+9. `import_method` deve ser manual, screenshot_json, health_connect_corrected ou other (use screenshot_json para print).
+10. Não envie `user_id`, `id` ou `dedupe_key`.
+11. Sono, FC, SpO2 e pontuações do wearable são estimativas, não diagnóstico.
 
 Formato:
 

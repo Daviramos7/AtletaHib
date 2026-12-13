@@ -1,6 +1,9 @@
 import { requireSupabase } from '../lib/supabaseClient';
 import { buildLocalDateTimeIso, normalizeDateKey, normalizeTimeKey, shiftDateKey, timeToMinutes } from '../utils/dates';
 import { assertImportDateValue, assertImportTimeValue, assertReasonableImportDate, assertSafeImportPayload, boundedInteger, boundedText } from '../utils/importSecurity';
+import { IMPORT_CONFIDENCE_VALUES, SLEEP_IMPORT_METHODS } from './importEnums';
+
+export { SLEEP_IMPORT_METHODS };
 
 export async function listSleepSessions(userId, limit = 30) {
   const client = requireSupabase();
@@ -174,12 +177,12 @@ function toNumber(value) {
 
 function normalizeConfidence(value) {
   const raw = String(value || 'manual_review').toLowerCase();
-  return ['low', 'medium', 'high', 'manual_review'].includes(raw) ? raw : 'manual_review';
+  return (IMPORT_CONFIDENCE_VALUES as readonly string[]).includes(raw) ? raw : 'manual_review';
 }
 
 function normalizeImportMethod(value) {
   const method = String(value ?? 'screenshot_json').toLowerCase();
-  return ['manual', 'screenshot_json', 'health_connect_corrected', 'other'].includes(method) ? method : 'other';
+  return (SLEEP_IMPORT_METHODS as readonly string[]).includes(method) ? method : 'other';
 }
 
 function buildDedupeKey({ date, startTime, endTime, sourceApp }) {
