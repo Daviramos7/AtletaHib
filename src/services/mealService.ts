@@ -3,6 +3,9 @@ import { DEFAULT_FOODS } from '../data/defaultPlan';
 import { normalizeDateKey } from '../utils/dates';
 import { slug } from '../utils/durations';
 import { assertImportDateValue, assertReasonableImportDate, assertSafeImportPayload, boundedInteger, boundedNumber, boundedText } from '../utils/importSecurity';
+import { IMPORT_CONFIDENCE_VALUES, MEAL_TYPES } from './importEnums';
+
+export { MEAL_TYPES };
 
 export async function listMeals(userId, logDate) {
   const client = requireSupabase();
@@ -227,7 +230,7 @@ function normalizeMealType(value) {
   if (text.includes('almoco') || text.includes('almoço')) return 'almoco';
   if (text.includes('pre') || text.includes('pos') || text.includes('treino') || text.includes('tarde')) return 'lanche2';
   if (text.includes('jantar') || text.includes('noite')) return 'jantar';
-  if (['cafe', 'lanche1', 'almoco', 'lanche2', 'jantar', 'extra'].includes(text)) return text;
+  if ((MEAL_TYPES as readonly string[]).includes(text)) return text;
 
   return 'extra';
 }
@@ -290,5 +293,5 @@ function macroKey(value) {
 
 function normalizeConfidence(value) {
   const raw = String(value ?? 'manual_review').toLowerCase();
-  return ['low', 'medium', 'high', 'manual_review'].includes(raw) ? raw : 'manual_review';
+  return (IMPORT_CONFIDENCE_VALUES as readonly string[]).includes(raw) ? raw : 'manual_review';
 }

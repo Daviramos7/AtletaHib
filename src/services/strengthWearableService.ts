@@ -3,6 +3,7 @@ import { buildLocalDateTimeIso, localDateKeyFromInstant, normalizeDateKey, norma
 import { integerOrNull, numberOrNull, parseDurationSeconds, slug } from '../utils/durations';
 import { rankGymImportCandidates, withOptionalWorkoutLink } from '../domain/gymSession';
 import { assertImportDateValue, assertImportTimeValue, assertReasonableImportDate, assertSafeImportPayload, boundedInteger, boundedNumber, boundedText } from '../utils/importSecurity';
+import { IMPORT_CONFIDENCE_VALUES } from './importEnums';
 
 const VALID_ACTIVITY_TYPES = new Set([
   'strength_training',
@@ -198,7 +199,7 @@ function localStartMinute(performedAt) {
 
 function normalizeConfidence(value) {
   const raw = String(value || 'manual_review').toLowerCase();
-  return ['low', 'medium', 'high', 'manual_review'].includes(raw) ? raw : 'manual_review';
+  return (IMPORT_CONFIDENCE_VALUES as readonly string[]).includes(raw) ? raw : 'manual_review';
 }
 
 function normalizeHeartRateZones(value) {
