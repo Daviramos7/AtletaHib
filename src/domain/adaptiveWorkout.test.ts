@@ -349,4 +349,16 @@ describe('motor de treino adaptativo', () => {
     expect(result.adaptedExercises.find((item) => item.exercise.id === 'chest')?.targetSets).toBe(0);
     expect(result.adaptedExercises.find((item) => item.exercise.id === 'stiff')?.targetSets).toBe(1);
   });
+
+  it('forceReturnMode ativa workoutMode retorno e bloqueia progressão mesmo com treino recente', () => {
+    const recentSets = sets(2, '2026-08-15T10:00:00-03:00', 7);
+    const result = recommend({
+      completedSets: recentSets,
+      forceReturnMode: true,
+    });
+    expect(result.workoutMode).toBe('retorno');
+    expect(result.progressionAllowed).toBe(false);
+    expect(result.recommendedVariant).toBe('adapted');
+    expect(result.volumeAdjustment).toBe('reduzido');
+  });
 });

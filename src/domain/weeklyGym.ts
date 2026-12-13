@@ -1,8 +1,9 @@
 import { calculateReadiness, dateKeyInTimeZone } from './readiness';
 import { getExerciseMetadata } from './exerciseCatalog';
 import { minimumValidCountFor, weekStateFor, type WeekState } from './weeklyPlanRules';
+import { isDateInBreak, type TrainingBreak } from './trainingBreaks';
 
-export type WeeklyGymStatus = 'pending' | 'recommended' | 'completed' | 'not_ideal';
+export type WeeklyGymStatus = 'pending' | 'recommended' | 'completed' | 'not_ideal' | 'paused';
 
 export interface WeeklyGymPlanDay {
   id: string;
@@ -69,6 +70,7 @@ export function buildWeeklyGymQueue({
   completedSets = [],
   checkin = null,
   sleepSessions = [],
+  trainingBreaks = [],
   now = new Date(),
   timeZone = resolvedTimeZone(),
 }: {
@@ -77,12 +79,18 @@ export function buildWeeklyGymQueue({
   completedSets?: Array<Record<string, any>>;
   checkin?: Record<string, any> | null;
   sleepSessions?: Array<Record<string, any>>;
+  trainingBreaks?: TrainingBreak[];
   now?: Date | string | number;
   timeZone?: string;
 } = {}): WeeklyGymQueue {
   const currentDate = toDate(now);
   const week = getLocalWeek(currentDate, timeZone);
+  const todayKey = dateKeyInTimeZone(currentDate, timeZone);
   const strengthDays = planDays.filter(isStrengthPlanDay).sort(compareLogicalPlanDays);
+  const isDayPaused = (day: WeeklyGymPlanDay) => {
+    const plannedDateKey = week.days[mondayIndex(preferredWeekday(day))];
+    return Boolean(plannedDateKey) && isDateInBreak(plannedDateKey, trainingBreaks, todayKey);
+  };
   const currentWeekSessions = workoutSessions
     .filter(isStrengthCompleted)
     .filter((session) => {
@@ -121,7 +129,24 @@ export function buildWeeklyGymQueue({
       };
     }
 
-    const priorPending = strengthDays.slice(0, index).some((prior) => !(sessionsByDay.get(String(prior.id))?.length));
+    if (isDayPaused(day)) {
+      reasons.push('Dia em pausa de viagem.');
+      return {
+        day,
+        sequenceOrder: index + 1,
+        preferredWeekday: preferredWeekday(day),
+        status: 'paused',
+        completedAt: null,
+        completionCount: 0,
+        isExtraAvailable: false,
+        score: score - 90,
+        reasons,
+        estimatedMinutes,
+        recentMuscles: recovery.recentMuscles,
+      };
+    }
+
+    const priorPending = strengthDays.slice(0, index).some((prior) => !(sessionsByDay.get(String(prior.id))?.length) && !isDayPaused(prior));
     if (priorPending) {
       score -= 8;
       reasons.push('Há uma sessão anterior ainda pendente na sequência do plano.');
@@ -177,7 +202,7 @@ export function buildWeeklyGymQueue({
     };
   });
 
-  const pending = items.filter((item) => item.status !== 'completed').sort(compareRecommendation);
+  const pending = items.filter((item) => item.status !== 'completed' && item.status !== 'paused').sort(compareRecommendation);
   const extraCandidates = items.filter((item) => item.status === 'completed').sort(compareRecommendation);
   const recommended = pending[0] ?? extraCandidates[0] ?? null;
   if (recommended) {
@@ -188,6 +213,8 @@ export function buildWeeklyGymQueue({
   }
 
   const completedBaseCount = items.filter((item) => item.completionCount > 0).length;
+  const targetCount = strengthDays.filter((day) => !isDayPaused(day)).length;
+  const allPaused = strengthDays.length > 0 && targetCount === 0;
   const extraCount = currentWeekSessions.reduce((total, session) => {
     const siblings = sessionsByDay.get(String(session.training_day_id ?? '')) ?? [];
     const index = siblings.findIndex((candidate) => candidate === session);
@@ -199,9 +226,9 @@ export function buildWeeklyGymQueue({
     items,
     recommended,
     completedBaseCount,
-    targetCount: strengthDays.length,
-    minimumValidCount: minimumValidCountFor(strengthDays.length),
-    weekState: weekStateFor(completedBaseCount, strengthDays.length),
+    targetCount,
+    minimumValidCount: minimumValidCountFor(targetCount),
+    weekState: weekStateFor(completedBaseCount, targetCount, allPaused),
     extraCount,
     checkinMissing: !checkin,
     readiness,

@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ArrowRight, CheckCircle2, Circle, Clock3, Minus, Plus, RotateCcw, Save, Square } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CheckCircle2, Circle, Clock3, Minus, Plane, Plus, RotateCcw, Save, Square } from 'lucide-react';
 import { calculateVolumeKg, completeStrengthForGymSession, finalizeGymSession, listGymSessionHistory, listStrengthSets, updateGymSessionCardioStatus } from '../services/workoutService';
 import { listCardioSessions, saveManualCardioSession } from '../services/cardioService';
 import { getCheckin } from '../services/checkinService';
 import { listSleepSessions } from '../services/sleepService';
+import { createTrainingBreak, deleteTrainingBreak, endTrainingBreak, loadTrainingBreaksSafe } from '../services/trainingBreakService';
+import { returnWindowFor, type TrainingBreak } from '../domain/trainingBreaks';
+import TrainingBreaksCard, { type ScheduleBreakPayload } from './TrainingBreaksCard';
 import { getCardioOptions, getDayKindLabel, getStrengthEntries, getWeekdayLabel, isCardioDay, isRestDay, isStrengthDay, normalizeTrainingDays, resolveDayKind } from '../utils/trainingPlanUtils';
 import CardioPlanCard from './CardioPlanCard';
 import { getCardioProgression } from '../utils/cardioProgression';
@@ -72,6 +75,9 @@ export default function GymModeView({ userId, profile, trainingPlan, onError, re
   const [sessionStrengthPlan, setSessionStrengthPlan] = useState([]);
   const [manualCardioMinutes, setManualCardioMinutes] = useState('');
   const [manualCardioDistance, setManualCardioDistance] = useState('');
+  const [trainingBreaks, setTrainingBreaks] = useState<TrainingBreak[]>([]);
+  const [breaksUnavailable, setBreaksUnavailable] = useState(false);
+  const [breaksBusy, setBreaksBusy] = useState(false);
 
   const days = useMemo(() => normalizeTrainingDays(trainingPlan?.training_days ?? []), [trainingPlan]);
   const todayWeekday = new Date().getDay();
@@ -80,6 +86,7 @@ export default function GymModeView({ userId, profile, trainingPlan, onError, re
   const strengthEntries = useMemo(() => getStrengthEntries(selectedDay), [selectedDay]);
   const cardioOptions = useMemo(() => getCardioOptions(selectedDay), [selectedDay]);
   const selectedToday = Boolean(selectedDay);
+  const forceReturnMode = useMemo(() => returnWindowFor(trainingBreaks, todayKeyValue), [trainingBreaks, todayKeyValue]);
   const recommendation = useMemo(() => buildAdaptiveWorkoutRecommendation({
     checkin,
     sleepSessions,
@@ -88,41 +95,100 @@ export default function GymModeView({ userId, profile, trainingPlan, onError, re
     cardioPlanned: isCardioDay(selectedDay),
     cardioPrescription: cardioPrescriptionFromDay(selectedDay),
     sessionTargetMinutes: selectedDay?.target_minutes ?? null,
+    forceReturnMode,
     now: new Date(),
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-  }), [checkin, selectedDay, sleepSessions, strengthEntries, strengthSets]);
+  }), [checkin, forceReturnMode, selectedDay, sleepSessions, strengthEntries, strengthSets]);
   const weeklyQueue = useMemo(() => buildWeeklyGymQueue({
     planDays: days,
     workoutSessions: history,
     completedSets: strengthSets,
     checkin,
     sleepSessions,
+    trainingBreaks,
     now: new Date(),
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-  }), [checkin, days, history, sleepSessions, strengthSets]);
+  }), [checkin, days, history, sleepSessions, strengthSets, trainingBreaks]);
   const lifecycle = deriveGymSessionLifecycle({ strengthStatus, cardioStatus, completed: false });
   const load = useCallback(async () => {
     try {
       setRecommendationLoading(true);
-      const [workoutData, cardioData, strengthSetData, checkinData, sleepData] = await Promise.all([
+      const [workoutData, cardioData, strengthSetData, checkinData, sleepData, breaksResult] = await Promise.all([
         listGymSessionHistory(userId, 80),
         listCardioSessions(userId, 20),
         listStrengthSets(userId, 180),
         getCheckin(userId, todayKeyValue),
         listSleepSessions(userId, 7),
+        loadTrainingBreaksSafe(userId).catch(() => ({ breaks: [], unavailable: true })),
       ]);
       setHistory(workoutData);
       setCardios(cardioData);
       setStrengthSets(strengthSetData);
       setCheckin(checkinData);
       setSleepSessions(sleepData);
-      return { workoutData, strengthSetData, checkinData, sleepData };
+      setTrainingBreaks(breaksResult.breaks);
+      setBreaksUnavailable(breaksResult.unavailable);
+      return { workoutData, strengthSetData, checkinData, sleepData, trainingBreaks: breaksResult.breaks };
     } catch (err) {
       onError(err.message);
     } finally {
       setRecommendationLoading(false);
     }
   }, [onError, todayKeyValue, userId]);
+
+  const reloadBreaks = useCallback(async () => {
+    const result = await loadTrainingBreaksSafe(userId);
+    setTrainingBreaks(result.breaks);
+    setBreaksUnavailable(result.unavailable);
+  }, [userId]);
+
+  async function handleStartBreakToday() {
+    try {
+      setBreaksBusy(true);
+      await createTrainingBreak(userId, { start_date: todayKeyValue, end_date: null, label: null });
+      await reloadBreaks();
+    } catch (err) {
+      onError(err.message);
+    } finally {
+      setBreaksBusy(false);
+    }
+  }
+
+  async function handleEndBreak(breakId: string) {
+    try {
+      setBreaksBusy(true);
+      await endTrainingBreak(userId, breakId, todayKeyValue);
+      await reloadBreaks();
+    } catch (err) {
+      onError(err.message);
+    } finally {
+      setBreaksBusy(false);
+    }
+  }
+
+  async function handleScheduleBreak(payload: ScheduleBreakPayload) {
+    try {
+      setBreaksBusy(true);
+      await createTrainingBreak(userId, payload);
+      await reloadBreaks();
+    } catch (err) {
+      onError(err.message);
+    } finally {
+      setBreaksBusy(false);
+    }
+  }
+
+  async function handleDeleteBreak(breakId: string) {
+    try {
+      setBreaksBusy(true);
+      await deleteTrainingBreak(userId, breakId);
+      await reloadBreaks();
+    } catch (err) {
+      onError(err.message);
+    } finally {
+      setBreaksBusy(false);
+    }
+  }
 
   useEffect(() => { load(); }, [load]);
 
@@ -647,6 +713,7 @@ export default function GymModeView({ userId, profile, trainingPlan, onError, re
           completedSets: refreshed.strengthSetData,
           checkin: refreshed.checkinData,
           sleepSessions: refreshed.sleepData,
+          trainingBreaks: refreshed.trainingBreaks,
           now: new Date(),
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         });
@@ -752,7 +819,19 @@ export default function GymModeView({ userId, profile, trainingPlan, onError, re
       />}
 
       {!startedAt && !persistedWorkoutSessionId && (
-        <WeeklyGymQueueCard queue={weeklyQueue} selectedDayId={selectedDay?.id} activePlanDayId={sessionPlanDayId} onSelect={selectDay} />
+        <>
+          <WeeklyGymQueueCard queue={weeklyQueue} selectedDayId={selectedDay?.id} activePlanDayId={sessionPlanDayId} onSelect={selectDay} />
+          <TrainingBreaksCard
+            breaks={trainingBreaks}
+            todayKey={todayKeyValue}
+            unavailable={breaksUnavailable}
+            busy={breaksBusy}
+            onStartToday={handleStartBreakToday}
+            onEndBreak={handleEndBreak}
+            onScheduleBreak={handleScheduleBreak}
+            onDeleteBreak={handleDeleteBreak}
+          />
+        </>
       )}
 
       {isRestDay(selectedDay) && <section className="simple-panel"><h3>Descanso</h3><p className="muted-text">Hoje é recuperação. Caminhada leve é opcional.</p></section>}
@@ -882,7 +961,7 @@ export default function GymModeView({ userId, profile, trainingPlan, onError, re
       )}
 
       {startedAt || persistedWorkoutSessionId ? (
-        <details className="simple-panel gym-secondary-details"><summary>Esta semana · {weeklyQueue.completedBaseCount} de {weeklyQueue.targetCount} concluídos{weeklyQueue.weekState === 'valid' ? ' · semana válida' : ''}</summary><WeeklyGymQueueCard queue={weeklyQueue} selectedDayId={selectedDay?.id} activePlanDayId={sessionPlanDayId} onSelect={selectDay} /></details>
+        <details className="simple-panel gym-secondary-details"><summary>Esta semana · {weeklyQueue.weekState === 'paused' ? 'em pausa' : `${weeklyQueue.completedBaseCount} de ${weeklyQueue.targetCount} concluídos`}{weeklyQueue.weekState === 'valid' ? ' · semana válida' : ''}</summary><WeeklyGymQueueCard queue={weeklyQueue} selectedDayId={selectedDay?.id} activePlanDayId={sessionPlanDayId} onSelect={selectDay} /></details>
       ) : (
         <>
           <div className="gym-inline-actions"><button className="ghost-btn" type="button" onClick={() => onNavigate?.('register', { registerTab: 'json', returnTo: 'gym' })}>Importar treino do relógio</button></div>
@@ -894,6 +973,7 @@ export default function GymModeView({ userId, profile, trainingPlan, onError, re
 }
 
 function weekStateCopy(queue) {
+  if (queue.weekState === 'paused') return 'Semana em pausa de viagem. Nenhum treino pendente.';
   if (queue.weekState === 'complete') return 'Semana completa. Dias flexíveis, de segunda a domingo.';
   if (queue.weekState === 'valid') return `Semana válida com ${queue.completedBaseCount} treinos. O próximo é bônus, não atraso.`;
   return `Meta base de ${queue.targetCount}; ${queue.minimumValidCount} já fazem a semana valer. Treino perdido não vira dívida.`;
@@ -905,7 +985,7 @@ function WeeklyGymQueueCard({ queue, selectedDayId, activePlanDayId, onSelect })
       <div className="simple-section-head">
         <div>
           <p className="eyebrow">Esta semana</p>
-          <h3>{queue.completedBaseCount} de {queue.targetCount} treinos concluídos</h3>
+          <h3>{queue.weekState === 'paused' ? 'Semana em pausa' : `${queue.completedBaseCount} de ${queue.targetCount} treinos concluídos`}</h3>
           <p className="muted-text">{weekStateCopy(queue)}</p>
         </div>
         {queue.extraCount > 0 && <span className="pill"><Plus size={14} aria-hidden="true" /> {queue.extraCount} {queue.extraCount === 1 ? 'extra' : 'extras'}</span>}
@@ -917,8 +997,26 @@ function WeeklyGymQueueCard({ queue, selectedDayId, activePlanDayId, onSelect })
         {queue.items.map((item) => {
           const active = String(activePlanDayId ?? selectedDayId) === String(item.day.id);
           // Com a semana já válida, o que falta é opcional, nunca atraso.
-          const label = item.status === 'completed' ? 'Concluído' : queue.weekState === 'valid' ? 'Opcional' : item.status === 'recommended' ? 'Recomendado' : item.status === 'not_ideal' ? 'Não ideal hoje' : 'A fazer';
-          const StatusIcon = item.status === 'completed' ? CheckCircle2 : item.status === 'recommended' ? ArrowRight : item.status === 'not_ideal' ? AlertTriangle : Circle;
+          const label = item.status === 'completed'
+            ? 'Concluído'
+            : item.status === 'paused'
+              ? 'Pausa · viagem'
+              : queue.weekState === 'valid'
+                ? 'Opcional'
+                : item.status === 'recommended'
+                  ? 'Recomendado'
+                  : item.status === 'not_ideal'
+                    ? 'Não ideal hoje'
+                    : 'A fazer';
+          const StatusIcon = item.status === 'completed'
+            ? CheckCircle2
+            : item.status === 'paused'
+              ? Plane
+              : item.status === 'recommended'
+                ? ArrowRight
+                : item.status === 'not_ideal'
+                  ? AlertTriangle
+                  : Circle;
           return (
             <button key={item.day.id} type="button" aria-pressed={active} disabled={Boolean(activePlanDayId) && String(activePlanDayId) !== String(item.day.id)} className={`${active ? 'active' : ''} status-${item.status}`} onClick={() => onSelect(item.day)}>
               <span className="weekly-queue-status"><StatusIcon size={15} aria-hidden="true" /> {label}</span>

@@ -101,6 +101,8 @@ export interface AdaptiveWorkoutInput {
   cardioPrescription?: CardioPrescription | null;
   /** Duração-alvo da sessão no plano (até 120 min). Usada quando o check-in não informa tempo. */
   sessionTargetMinutes?: number | null;
+  /** Força o modo de retorno (ex.: nos 7 dias seguintes ao fim de uma viagem/pausa). */
+  forceReturnMode?: boolean;
   now?: Date | string | number;
   timeZone?: string;
 }
@@ -148,7 +150,7 @@ export function buildAdaptiveWorkoutRecommendation(input: AdaptiveWorkoutInput):
       estimatedMinutes: estimates,
       effectiveAvailableMinutes,
       timeConstraintSatisfied: estimates.total <= effectiveAvailableMinutes,
-      workoutMode: 'normal',
+      workoutMode: input.forceReturnMode ? 'retorno' : 'normal',
       recommendedVariant: 'base',
       progressionAllowed: false,
       recentMuscleLoad,
@@ -159,7 +161,8 @@ export function buildAdaptiveWorkoutRecommendation(input: AdaptiveWorkoutInput):
   const currentMuscles = uniqueMuscles(baseExercises);
   const workload = summarizeOverlap(currentMuscles, recentMuscleLoad);
   const returnGapDays = calculateReturnGapDays(input.completedSets ?? [], now);
-  const workoutMode = returnGapDays !== null && returnGapDays >= 7 ? 'retorno' : 'normal';
+  const gapTriggersReturn = returnGapDays !== null && returnGapDays >= 7;
+  const workoutMode = input.forceReturnMode || gapTriggersReturn ? 'retorno' : 'normal';
   const readiness = calculateReadiness({
     checkin,
     sleepSessions: input.sleepSessions,
@@ -189,11 +192,15 @@ export function buildAdaptiveWorkoutRecommendation(input: AdaptiveWorkoutInput):
   const progressionAllowed = readiness.level === 'boa' && workoutMode === 'normal' && !volumeReduced;
   const recommendedVariant = adaptations.length > 0 || workoutMode === 'retorno' || readiness.level !== 'boa' ? 'adapted' : 'base';
 
+  const reasons = input.forceReturnMode && !gapTriggersReturn
+    ? ['Semana de retomada pós-viagem: volume e intensidade reduzidos.', ...readiness.reasons]
+    : readiness.reasons;
+
   return {
     checkinValid: true,
     readinessLevel: readiness.level,
     readinessScore: readiness.score,
-    reasons: readiness.reasons.slice(0, 6),
+    reasons: reasons.slice(0, 6),
     recommendations: adaptations.length > 0 ? adaptations : ['Treino-base completo, com progressão gradual apenas se a execução estiver limpa.'],
     volumeAdjustment: volumeAdjustmentForLevel(readiness.level, workoutMode),
     intensityGuidance: intensityForLevel(readiness.level, workoutMode),

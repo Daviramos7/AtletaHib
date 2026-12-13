@@ -306,6 +306,63 @@ describe('fila semanal com o plano de 5 treinos', () => {
     expect(result.minimumValidCount).toBe(4);
     expect(result.items.map((item) => item.day.title)).toEqual(['Push', 'Pull', 'Legs', 'Upper', 'Lower']);
   });
+
+  it('plano de 5 com pausa qua–sex reduz targetCount para 2, mínimo para 2 e marca itens como paused', () => {
+    // Semana de NOW (2026-08-17 seg a 2026-08-23 dom): qua=19, qui=20, sex=21
+    const plan = buildTrainingPlanFromProfile({ ...PROFILE_FALLBACKS, weekly_strength_days: 5 });
+    const planDays = plan.days.map((item) => ({
+      id: `day-${item.weekday}`,
+      title: item.title,
+      weekday: item.weekday,
+      day_kind: item.day_kind,
+      type: item.type,
+      session_split: item.session_split ?? null,
+      sequence_order: item.sequence_order ?? null,
+      exercise_entries: item.exercises,
+    }));
+
+    const result = buildWeeklyGymQueue({
+      planDays,
+      checkin: CHECKIN,
+      trainingBreaks: [{ id: 'brk-1', start_date: '2026-08-19', end_date: '2026-08-21', label: 'Viagem' }],
+      now: NOW,
+      timeZone: TZ,
+    });
+
+    expect(result.targetCount).toBe(2);
+    expect(result.minimumValidCount).toBe(2);
+    expect(result.weekState).toBe('in_progress');
+    expect(result.items.filter((item) => item.status === 'paused').map((item) => item.preferredWeekday)).toEqual([3, 4, 5]);
+    expect(result.items.filter((item) => item.status !== 'paused').map((item) => item.preferredWeekday)).toEqual([1, 2]);
+  });
+
+  it('semana inteira em pausa entra no estado paused sem recomendação pendente', () => {
+    const plan = buildTrainingPlanFromProfile({ ...PROFILE_FALLBACKS, weekly_strength_days: 5 });
+    const planDays = plan.days.map((item) => ({
+      id: `day-${item.weekday}`,
+      title: item.title,
+      weekday: item.weekday,
+      day_kind: item.day_kind,
+      type: item.type,
+      session_split: item.session_split ?? null,
+      sequence_order: item.sequence_order ?? null,
+      exercise_entries: item.exercises,
+    }));
+
+    const result = buildWeeklyGymQueue({
+      planDays,
+      checkin: CHECKIN,
+      trainingBreaks: [{ id: 'brk-all', start_date: '2026-08-17', end_date: '2026-08-23', label: 'Petrolina' }],
+      now: NOW,
+      timeZone: TZ,
+    });
+
+    expect(result.targetCount).toBe(0);
+    expect(result.minimumValidCount).toBe(0);
+    expect(result.weekState).toBe('paused');
+    expect(result.recommended).toBeNull();
+    expect(result.items.every((item) => item.status === 'paused')).toBe(true);
+  });
 });
 
 function day(id: string, title: string, weekday: number, exercises: string[]) {
