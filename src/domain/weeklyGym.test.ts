@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildWeeklyGymQueue, countUniqueBaseSessionsByWeek, getLocalWeek, selectionKindFor, sessionSplitForDay } from './weeklyGym';
 import { weekStateFor } from './weeklyPlanRules';
+import { buildTrainingPlanFromProfile, PROFILE_FALLBACKS } from '../data/defaultPlan';
 
 const TZ = 'America/Sao_Paulo';
 const NOW = new Date('2026-08-19T10:00:00-03:00');
@@ -276,10 +277,34 @@ describe('weekStateFor', () => {
     [2, 4, 'in_progress'],
     [3, 4, 'valid'],
     [4, 4, 'complete'],
+    [3, 5, 'in_progress'],
+    [4, 5, 'valid'],
+    [5, 5, 'complete'],
     [2, 2, 'complete'],
     [1, 1, 'complete'],
   ])('%i de %i → %s', (done, target, state) => {
     expect(weekStateFor(done, target)).toBe(state);
+  });
+});
+
+describe('fila semanal com o plano de 5 treinos', () => {
+  it('gera targetCount 5, minimumValidCount 4 e ignora o sábado opcional na meta de força', () => {
+    const plan = buildTrainingPlanFromProfile({ ...PROFILE_FALLBACKS, weekly_strength_days: 5 });
+    const planDays = plan.days.map((item) => ({
+      id: `day-${item.weekday}`,
+      title: item.title,
+      weekday: item.weekday,
+      day_kind: item.day_kind,
+      type: item.type,
+      session_split: item.session_split ?? null,
+      sequence_order: item.sequence_order ?? null,
+      exercise_entries: item.exercises,
+    }));
+
+    const result = buildWeeklyGymQueue({ planDays, checkin: CHECKIN, now: NOW, timeZone: TZ });
+    expect(result.targetCount).toBe(5);
+    expect(result.minimumValidCount).toBe(4);
+    expect(result.items.map((item) => item.day.title)).toEqual(['Push', 'Pull', 'Legs', 'Upper', 'Lower']);
   });
 });
 

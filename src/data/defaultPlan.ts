@@ -277,6 +277,74 @@ export const THREE_SESSION_DAYS = [
   },
 ] as const;
 
+export const FIVE_SESSION_MAX_MINUTES = 120;
+
+// Plano de 5 treinos (Push/Pull/Legs + Upper/Lower) para as férias.
+// Principal ("main") nunca é cortado por tempo; acessórios e cardio saem primeiro se o tempo apertar.
+const fiveSessionLibrary = {
+  push: [
+    { exercise_name: 'Supino reto (máquina ou barra)', sets: '4', reps: '6-8', rest_seconds: 120, exercise_role: 'main', notes: 'Carga sólida e execução limpa.' },
+    { exercise_name: 'Desenvolvimento na máquina', sets: '3', reps: '8-10', rest_seconds: 120, exercise_role: 'main', notes: 'Sem arquear a lombar.' },
+    { exercise_name: 'Supino inclinado com halteres', sets: '3', reps: '8-12', rest_seconds: 90, exercise_role: 'accessory', notes: 'Controle na descida.' },
+    { exercise_name: 'Elevação lateral com halteres', sets: '3', reps: '12-15', rest_seconds: 60, exercise_role: 'accessory', notes: 'Sem impulso.' },
+    { exercise_name: 'Tríceps corda', sets: '3', reps: '10-12', rest_seconds: 60, exercise_role: 'accessory', notes: 'Cotovelos estáveis.' },
+    { exercise_name: 'Crossover na polia', sets: '2', reps: '12-15', rest_seconds: 60, exercise_role: 'accessory', notes: 'Amplitude confortável e controle.' },
+    { exercise_name: 'Abdominal na máquina', sets: '3', reps: '12-15', rest_seconds: 60, exercise_role: 'accessory', notes: 'Core firme.' },
+  ],
+  pull: [
+    { exercise_name: 'Puxada na frente', sets: '4', reps: '6-10', rest_seconds: 120, exercise_role: 'main', notes: 'Controlar a descida.' },
+    { exercise_name: 'Remada baixa', sets: '3', reps: '8-10', rest_seconds: 120, exercise_role: 'main', notes: 'Lombar neutra.' },
+    { exercise_name: 'Remada unilateral com halter', sets: '3', reps: '10-12', rest_seconds: 90, exercise_role: 'accessory', notes: 'Tronco estável e puxada controlada.' },
+    { exercise_name: 'Crucifixo invertido com halteres', sets: '3', reps: '12-15', rest_seconds: 60, exercise_role: 'accessory', notes: 'Foco em deltoide posterior, sem impulso.' },
+    { exercise_name: 'Rosca direta', sets: '3', reps: '10-12', rest_seconds: 60, exercise_role: 'accessory', notes: 'Sem roubar.' },
+    { exercise_name: 'Rosca martelo', sets: '2', reps: '12', rest_seconds: 60, exercise_role: 'accessory', notes: 'Punhos neutros e movimento controlado.' },
+  ],
+  legs: [
+    { exercise_name: 'Leg press 45°', sets: '4', reps: '8-10', rest_seconds: 120, exercise_role: 'main', notes: 'Amplitude confortável e técnica limpa.' },
+    { exercise_name: 'Cadeira flexora', sets: '3', reps: '10-12', rest_seconds: 120, exercise_role: 'main', notes: 'Posterior de coxa controlado.' },
+    { exercise_name: 'Cadeira extensora', sets: '3', reps: '10-12', rest_seconds: 90, exercise_role: 'accessory', notes: 'Movimento controlado.' },
+    { exercise_name: 'Panturrilha', sets: '3', reps: '12-15', rest_seconds: 60, exercise_role: 'accessory', notes: 'Movimento completo.' },
+    { exercise_name: 'Prancha', sets: '3', reps: '20-45s', rest_seconds: 60, exercise_role: 'accessory', notes: 'Core firme.' },
+  ],
+  upper: [
+    { exercise_name: 'Supino inclinado máquina', sets: '4', reps: '8-10', rest_seconds: 120, exercise_role: 'main', notes: 'Controle na descida.' },
+    { exercise_name: 'Remada cavalinho ou máquina', sets: '4', reps: '8-10', rest_seconds: 120, exercise_role: 'main', notes: 'Lombar neutra e puxada firme.' },
+    { exercise_name: 'Puxada triângulo', sets: '3', reps: '10-12', rest_seconds: 90, exercise_role: 'accessory', notes: 'Pegada neutra.' },
+    { exercise_name: 'Desenvolvimento com halteres', sets: '3', reps: '10-12', rest_seconds: 90, exercise_role: 'accessory', notes: 'Sem arquear a lombar.' },
+    { exercise_name: 'Rosca + tríceps na polia (superset)', sets: '2', reps: '12', rest_seconds: 90, exercise_role: 'accessory', notes: 'Superset: rosca e tríceps em sequência sem descanso; descansa ~90s depois da dupla.' },
+  ],
+  lower: [
+    { exercise_name: 'Leg press pés altos e abertos', sets: '4', reps: '10-12', rest_seconds: 120, exercise_role: 'main', notes: 'Carga um pouco menor que a de quarta.' },
+    { exercise_name: 'Mesa flexora', sets: '3', reps: '10-12', rest_seconds: 120, exercise_role: 'main', notes: 'Controle total.' },
+    { exercise_name: 'Cadeira abdutora', sets: '3', reps: '12-15', rest_seconds: 60, exercise_role: 'accessory', notes: 'Estabilidade de quadril.' },
+    { exercise_name: 'Panturrilha sentado', sets: '3', reps: '12-15', rest_seconds: 60, exercise_role: 'accessory', notes: 'Movimento completo.' },
+    { exercise_name: 'Abdominal infra', sets: '3', reps: '12-15', rest_seconds: 60, exercise_role: 'accessory', notes: 'Core firme e lombar controlada.' },
+  ],
+};
+
+export const FIVE_SESSION_DAYS = [
+  {
+    weekday: 1, sequence_order: 1, session_split: 'upper', libraryKey: 'push', title: 'Push', reference: '18h30 às 20h30',
+    cardio: { min: 35, max: 45, intensity: 'moderado', label: 'Cardio moderado no final', description: '35-45min · Moderado, sem tiro.' },
+  },
+  {
+    weekday: 2, sequence_order: 2, session_split: 'upper', libraryKey: 'pull', title: 'Pull', reference: '18h30 às 20h30',
+    cardio: { min: 35, max: 45, intensity: 'moderado', label: 'Cardio moderado no final', description: '35-45min · Moderado, sem tiro.' },
+  },
+  {
+    weekday: 3, sequence_order: 3, session_split: 'lower', libraryKey: 'legs', title: 'Legs', reference: '18h30 às 20h30',
+    cardio: { min: 30, max: 30, intensity: 'leve', label: 'Cardio leve no final', description: '30min · Leve, sem tiro.' },
+  },
+  {
+    weekday: 4, sequence_order: 4, session_split: 'upper', libraryKey: 'upper', title: 'Upper', reference: '18h30 às 20h30',
+    cardio: { min: 35, max: 45, intensity: 'moderado', label: 'Cardio moderado no final', description: '35-45min · Moderado, sem tiro.' },
+  },
+  {
+    weekday: 5, sequence_order: 5, session_split: 'lower', libraryKey: 'lower', title: 'Lower', reference: '18h30 às 20h30',
+    cardio: { min: 30, max: 30, intensity: 'leve', label: 'Cardio leve no final', description: '30min · Leve, sem tiro.' },
+  },
+] as const;
+
 function objectiveText(profile) {
   const goal = GOAL_OPTIONS[profile?.main_goal] ?? 'Saúde geral';
   const level = LEVEL_OPTIONS[profile?.training_level] ?? 'Iniciante';
@@ -352,6 +420,36 @@ export function buildTrainingPlanFromProfile(profile = PROFILE_FALLBACKS) {
         exercises: [],
       });
     }
+  } else if (strengthDays === 5) {
+    // Plano de 5 treinos (Push/Pull/Legs + Upper/Lower): cardio é etapa fixa de cada sessão.
+    for (const template of FIVE_SESSION_DAYS) {
+      plan.days.push({
+        weekday: template.weekday,
+        title: template.title,
+        type: 'forca_z2',
+        day_kind: 'strength_cardio',
+        session_split: template.session_split,
+        sequence_order: template.sequence_order,
+        target_minutes: FIVE_SESSION_MAX_MINUTES,
+        cardio_required: true,
+        cardio_min_minutes: template.cardio.min,
+        cardio_max_minutes: template.cardio.max,
+        cardio_intensity: template.cardio.intensity,
+        cardio_options: [{ label: template.cardio.label, description: template.cardio.description }],
+        notes: `Referência: ${template.reference}. Até ${FIVE_SESSION_MAX_MINUTES} min no total. Se o tempo apertar, saem acessórios e cardio; principais ficam. Cardio pode ser registrado como pulado, nunca inventado.`,
+        exercises: fiveSessionLibrary[template.libraryKey].map((exercise, idx) => ({ ...exercise, position: idx + 1 })),
+      });
+    }
+    plan.days.push({
+      weekday: 6,
+      title: 'Cardio leve opcional',
+      type: 'cardio_leve',
+      day_kind: 'cardio',
+      cardio_required: false,
+      cardio_options: [{ label: 'Caminhada leve opcional', description: '30-60min · Caminhada leve opcional; não conta na meta de força.' }],
+      notes: 'Caminhada leve opcional (30–60 min). Não conta na meta de força e treino perdido não é compensado.',
+      exercises: [],
+    });
   } else if (strengthDays >= 4) {
     addStrengthDay(1, 'A', 'Superior A', cardioDays >= 1 ? 'forca_corrida' : 'forca', fourDayStrengthLibrary, { session_split: 'upper', sequence_order: 1 });
     addStrengthDay(2, 'B', 'Inferior A', cardioDays >= 3 ? 'forca_z2' : 'forca', fourDayStrengthLibrary, { session_split: 'lower', sequence_order: 2 });

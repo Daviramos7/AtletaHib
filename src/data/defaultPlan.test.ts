@@ -3,7 +3,7 @@ import { getExerciseMetadata } from '../domain/exerciseCatalog';
 import { buildAdaptiveWorkoutRecommendation, estimateWorkoutSession, type AdaptedExercise } from '../domain/adaptiveWorkout';
 import { CARDIO_RECOMMENDED_CAP_MINUTES, cardioPrescriptionFromDay } from '../domain/cardioRules';
 import { SESSION_MAX_MINUTES } from '../domain/weeklyPlanRules';
-import { buildTrainingPlanFromProfile, PROFILE_FALLBACKS } from './defaultPlan';
+import { buildTrainingPlanFromProfile, FIVE_SESSION_MAX_MINUTES, PROFILE_FALLBACKS } from './defaultPlan';
 
 const TRAINING_WEEKDAYS = [2, 3, 5];
 
@@ -28,7 +28,7 @@ describe('plano-base de 3 treinos (Ter Inferior, Qua Superior, Sex Full body)', 
     }
   });
 
-  it.each([4, 5])('perfil com %i dias continua recebendo o plano de 4 sessões', (strengthDays) => {
+  it.each([4, 6])('perfil com %i dias continua recebendo o plano de 4 sessões', (strengthDays) => {
     expect(strengthDays_(makePlan({ weekly_strength_days: strengthDays }))).toEqual([1, 2, 4, 5]);
   });
 
@@ -260,3 +260,128 @@ function primaryOverlap(plan: ReturnType<typeof makeFourDayPlan>, firstWeekday: 
   const first = muscles(firstWeekday);
   return [...muscles(secondWeekday)].filter((muscle) => first.has(muscle));
 }
+
+const FIVE_TRAINING_WEEKDAYS = [1, 2, 3, 4, 5];
+
+const FIVE_DAY_EXPECTED_MAINS: Record<number, string[]> = {
+  1: ['Supino reto (máquina ou barra)', 'Desenvolvimento na máquina'],
+  2: ['Puxada na frente', 'Remada baixa'],
+  3: ['Leg press 45°', 'Cadeira flexora'],
+  4: ['Supino inclinado máquina', 'Remada cavalinho ou máquina'],
+  5: ['Leg press pés altos e abertos', 'Mesa flexora'],
+};
+
+const FORBIDDEN_FIVE_DAY_EXERCISES = [
+  /agachamento/i,
+  /stiff/i,
+  /afundo/i,
+  /hack/i,
+  /eleva[cç][aã]o\s+p[eé]lvica/i,
+  /peck\s*deck/i,
+  /abdominal\s+ajoelhado/i,
+];
+
+describe('plano-base de 5 treinos (Push/Pull/Legs + Upper/Lower)', () => {
+  it('gera exatamente 5 dias de força nos weekdays 1–5 com títulos, split, ordem, cardio e target_minutes 120', () => {
+    const plan = makePlan({ weekly_strength_days: 5 });
+    expect(strengthDays_(plan)).toEqual(FIVE_TRAINING_WEEKDAYS);
+
+    expect(FIVE_TRAINING_WEEKDAYS.map((weekday) => {
+      const day = plan.days.find((item) => item.weekday === weekday);
+      return [
+        day?.title,
+        day?.day_kind,
+        day?.session_split,
+        day?.sequence_order,
+        day?.target_minutes,
+        day?.cardio_required,
+        day?.cardio_min_minutes,
+        day?.cardio_max_minutes,
+        day?.cardio_intensity,
+      ];
+    })).toEqual([
+      ['Push', 'strength_cardio', 'upper', 1, 120, true, 35, 45, 'moderado'],
+      ['Pull', 'strength_cardio', 'upper', 2, 120, true, 35, 45, 'moderado'],
+      ['Legs', 'strength_cardio', 'lower', 3, 120, true, 30, 30, 'leve'],
+      ['Upper', 'strength_cardio', 'upper', 4, 120, true, 35, 45, 'moderado'],
+      ['Lower', 'strength_cardio', 'lower', 5, 120, true, 30, 30, 'leve'],
+    ]);
+
+    expect(FIVE_SESSION_MAX_MINUTES).toBe(120);
+    expect(SESSION_MAX_MINUTES).toBe(90);
+  });
+
+  it('configura sábado como cardio leve opcional (fora da meta de força) e domingo como descanso', () => {
+    const plan = makePlan({ weekly_strength_days: 5, plays_football: true });
+    const saturday = plan.days.find((item) => item.weekday === 6);
+    const sunday = plan.days.find((item) => item.weekday === 0);
+
+    expect(saturday?.day_kind).toBe('cardio');
+    expect(saturday?.cardio_required).toBe(false);
+    expect(saturday?.notes).toContain('30–60 min');
+    expect(sunday?.day_kind).toBe('rest');
+    expect(sunday?.cardio_required).toBe(false);
+  });
+
+  it('inclui referência de horário e regras de corte nas notas de cada sessão de força', () => {
+    const plan = makePlan({ weekly_strength_days: 5 });
+    for (const weekday of FIVE_TRAINING_WEEKDAYS) {
+      const day = plan.days.find((item) => item.weekday === weekday);
+      expect(day?.notes).toContain('18h30 às 20h30');
+      expect(day?.notes).toContain('Até 120 min no total');
+      expect(day?.notes).toContain('principais ficam');
+      expect(day?.notes).toContain('nunca inventado');
+    }
+  });
+
+  it('marca exatamente os exercícios principais (⭐) como main com 120s e o restante como accessory (60–90s)', () => {
+    const plan = makePlan({ weekly_strength_days: 5 });
+    for (const weekday of FIVE_TRAINING_WEEKDAYS) {
+      const day = plan.days.find((item) => item.weekday === weekday);
+      const mains = (day?.exercises ?? []).filter((ex) => ex.exercise_role === 'main');
+      const accessories = (day?.exercises ?? []).filter((ex) => ex.exercise_role === 'accessory');
+
+      expect(mains.map((ex) => ex.exercise_name)).toEqual(FIVE_DAY_EXPECTED_MAINS[weekday]);
+      expect(mains.length + accessories.length).toBe(day?.exercises.length);
+      for (const main of mains) expect(main.rest_seconds).toBe(120);
+      for (const acc of accessories) {
+        expect(acc.rest_seconds).toBeGreaterThanOrEqual(60);
+        expect(acc.rest_seconds).toBeLessThanOrEqual(90);
+      }
+    }
+  });
+
+  it('não inclui nenhum exercício proibido e preserva observações específicas do plano', () => {
+    const plan = makePlan({ weekly_strength_days: 5 });
+    const allExercises = FIVE_TRAINING_WEEKDAYS.flatMap((weekday) => plan.days.find((d) => d.weekday === weekday)?.exercises ?? []);
+
+    for (const exercise of allExercises) {
+      for (const pattern of FORBIDDEN_FIVE_DAY_EXERCISES) {
+        expect(exercise.exercise_name).not.toMatch(pattern);
+      }
+    }
+
+    const superset = allExercises.find((ex) => ex.exercise_name === 'Rosca + tríceps na polia (superset)');
+    expect(superset?.notes).toBe('Superset: rosca e tríceps em sequência sem descanso; descansa ~90s depois da dupla.');
+
+    const legPressAlto = allExercises.find((ex) => ex.exercise_name === 'Leg press pés altos e abertos');
+    expect(legPressAlto?.notes).toBe('Carga um pouco menor que a de quarta.');
+  });
+
+  it('reconhece todo exercício no catálogo com classificação muscular coerente e cardio dentro do teto central', () => {
+    const plan = makePlan({ weekly_strength_days: 5 });
+    for (const weekday of FIVE_TRAINING_WEEKDAYS) {
+      const day = plan.days.find((item) => item.weekday === weekday);
+      expect(day?.cardio_max_minutes).toBeLessThanOrEqual(CARDIO_RECOMMENDED_CAP_MINUTES);
+      for (const exercise of day?.exercises ?? []) {
+        const meta = getExerciseMetadata(exercise.exercise_name);
+        expect(meta.primaryMuscles.length, exercise.exercise_name).toBeGreaterThan(0);
+        expect(meta.category, exercise.exercise_name).not.toBe('cardio');
+      }
+    }
+
+    expect(getExerciseMetadata('Crossover na polia').primaryMuscles).toContain('peito');
+    expect(getExerciseMetadata('Crucifixo invertido com halteres').primaryMuscles).toEqual(['costas_superiores', 'ombros']);
+    expect(getExerciseMetadata('Rosca + tríceps na polia (superset)').primaryMuscles).toEqual(['biceps', 'triceps']);
+  });
+});
