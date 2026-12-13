@@ -99,7 +99,7 @@ export interface AdaptiveWorkoutInput {
   cardioPlanned?: boolean;
   /** Prescrição fixa do dia no plano. Sem ela, vale a regra genérica por prontidão. */
   cardioPrescription?: CardioPrescription | null;
-  /** Duração-alvo da sessão no plano (até 90 min). Usada quando o check-in não informa tempo. */
+  /** Duração-alvo da sessão no plano (até 120 min). Usada quando o check-in não informa tempo. */
   sessionTargetMinutes?: number | null;
   now?: Date | string | number;
   timeZone?: string;

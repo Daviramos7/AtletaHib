@@ -11,8 +11,10 @@ export function minimumValidCountFor(target: number) {
   return value >= 3 ? value - 1 : value;
 }
 
-/** Teto da sessão inteira (força + cardio). */
+/** Duração-alvo da sessão do plano de 3 treinos (força + cardio). */
 export const SESSION_MAX_MINUTES = 90;
+/** Teto global da sessão inteira (força + cardio), usado pelo clamp do motor adaptativo. */
+export const SESSION_HARD_CAP_MINUTES = 120;
 export const SESSION_MIN_MINUTES = 20;
 /** Usado só quando não há check-in nem duração-alvo no plano. */
 export const SESSION_FALLBACK_MINUTES = 45;
@@ -33,5 +35,5 @@ export function weekStateFor(completedBaseCount: number, targetCount: number): W
 
 export function clampSessionMinutes(value: number) {
   if (!Number.isFinite(value)) return SESSION_FALLBACK_MINUTES;
-  return Math.min(Math.max(Math.round(value), SESSION_MIN_MINUTES), SESSION_MAX_MINUTES);
+  return Math.min(Math.max(Math.round(value), SESSION_MIN_MINUTES), SESSION_HARD_CAP_MINUTES);
 }
