@@ -19,13 +19,14 @@ export const SESSION_MIN_MINUTES = 20;
 /** Usado só quando não há check-in nem duração-alvo no plano. */
 export const SESSION_FALLBACK_MINUTES = 45;
 
-export type WeekState = 'in_progress' | 'valid' | 'complete';
+export type WeekState = 'in_progress' | 'valid' | 'complete' | 'paused';
 
 /**
  * Estado da semana corrente. Não existe "atrasado": treino perdido não é compensado
  * nem empilhado, e cada semana começa sem dívida.
  */
-export function weekStateFor(completedBaseCount: number, targetCount: number): WeekState {
+export function weekStateFor(completedBaseCount: number, targetCount: number, allPaused = false): WeekState {
+  if (allPaused) return 'paused';
   const target = Math.max(0, targetCount);
   const minimum = minimumValidCountFor(target);
   if (target > 0 && completedBaseCount >= target) return 'complete';

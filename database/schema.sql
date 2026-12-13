@@ -404,3 +404,28 @@ drop policy if exists "wearable_daily_metrics_update_own" on public.wearable_dai
 create policy "wearable_daily_metrics_update_own" on public.wearable_daily_metrics for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
 drop policy if exists "wearable_daily_metrics_delete_own" on public.wearable_daily_metrics;
 create policy "wearable_daily_metrics_delete_own" on public.wearable_daily_metrics for delete using (auth.uid() = user_id);
+
+-- Modo viagem / pausas de treino
+create table if not exists public.training_breaks (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade default auth.uid(),
+  start_date date not null,
+  end_date date,
+  label text,
+  created_at timestamptz not null default now(),
+  constraint training_breaks_dates_check check (end_date is null or end_date >= start_date),
+  constraint training_breaks_label_length_check check (label is null or char_length(label) <= 60)
+);
+
+create index if not exists idx_training_breaks_user_start_date on public.training_breaks(user_id, start_date);
+
+alter table public.training_breaks enable row level security;
+
+drop policy if exists "training_breaks_select_own" on public.training_breaks;
+create policy "training_breaks_select_own" on public.training_breaks for select using (auth.uid() = user_id);
+drop policy if exists "training_breaks_insert_own" on public.training_breaks;
+create policy "training_breaks_insert_own" on public.training_breaks for insert with check (auth.uid() = user_id);
+drop policy if exists "training_breaks_update_own" on public.training_breaks;
+create policy "training_breaks_update_own" on public.training_breaks for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "training_breaks_delete_own" on public.training_breaks;
+create policy "training_breaks_delete_own" on public.training_breaks for delete using (auth.uid() = user_id);
