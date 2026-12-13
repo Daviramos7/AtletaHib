@@ -1,4 +1,6 @@
-import { CARDIO_RECOMMENDED_CAP_MINUTES } from './cardioRules';
+import { CARDIO_RECOMMENDED_CAP_MINUTES, cardioPrescriptionFromDay } from './cardioRules';
+import { clampSessionMinutes, SESSION_HARD_CAP_MINUTES, SESSION_MAX_MINUTES } from './weeklyPlanRules';
+import { buildTrainingPlanFromProfile, PROFILE_FALLBACKS } from '../data/defaultPlan';
 import { describe, expect, it } from 'vitest';
 import {
   buildAdaptiveWorkoutRecommendation,
@@ -148,9 +150,41 @@ describe('motor de treino adaptativo', () => {
   });
 
   describe('plano de 3 treinos: sessão de até 90 min', () => {
-    it('respeita 90 min disponíveis (o clamp antigo cortava em 50)', () => {
+    it('respeita 90 e 120 min disponíveis e limita acima do teto global (120)', () => {
       expect(recommend({ checkin: morning({ available_minutes: 90 }) }).effectiveAvailableMinutes).toBe(90);
-      expect(recommend({ checkin: morning({ available_minutes: 120 }) }).effectiveAvailableMinutes).toBe(90);
+      expect(recommend({ checkin: morning({ available_minutes: 120 }) }).effectiveAvailableMinutes).toBe(120);
+      expect(recommend({ checkin: morning({ available_minutes: 150 }) }).effectiveAvailableMinutes).toBe(120);
+    });
+
+    it('clampSessionMinutes respeita piso 20 e teto global 120 mantendo SESSION_MAX_MINUTES em 90', () => {
+      expect(SESSION_MAX_MINUTES).toBe(90);
+      expect(SESSION_HARD_CAP_MINUTES).toBe(120);
+      expect(clampSessionMinutes(150)).toBe(120);
+      expect(clampSessionMinutes(10)).toBe(20);
+      expect(clampSessionMinutes(90)).toBe(90);
+    });
+
+    it('plano de 5 dias (Push, 120 min) com check-in bom não corta exercícios nem cardio prescrito', () => {
+      const fiveDayPlan = buildTrainingPlanFromProfile({ ...PROFILE_FALLBACKS, weekly_strength_days: 5 });
+      const pushDay = fiveDayPlan.days.find((day) => day.weekday === 1);
+      expect(pushDay?.title).toBe('Push');
+      expect(pushDay?.target_minutes).toBe(120);
+
+      const result = recommend({
+        checkin: morning({ available_minutes: null }),
+        sessionTargetMinutes: pushDay?.target_minutes ?? 120,
+        baseExercises: (pushDay?.exercises ?? []).map((exercise, index) => ({ id: `push-${index}`, ...exercise })),
+        cardioPlanned: true,
+        cardioPrescription: cardioPrescriptionFromDay(pushDay),
+      });
+
+      expect(result.effectiveAvailableMinutes).toBe(120);
+      expect(result.cardioGuidance.minutes).toBe(45);
+      expect(result.timeConstraintSatisfied).toBe(true);
+      for (const item of result.adaptedExercises) {
+        expect(item.action, item.exercise.exercise_name ?? '').toBe('keep');
+        expect(item.targetSets, item.exercise.exercise_name ?? '').toBe(item.baseSets);
+      }
     });
 
     it('sem tempo no check-in, usa a duração-alvo do dia do plano', () => {
