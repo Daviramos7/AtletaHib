@@ -1,6 +1,6 @@
 // Teto RECOMENDADO de cardio por sessão. Valor real acima disso é preservado (só gera aviso),
 // mas nunca vira meta. Fonte única: todo clamp/aviso de cardio deriva daqui.
-export const CARDIO_RECOMMENDED_CAP_SECONDS = 25 * 60;
+export const CARDIO_RECOMMENDED_CAP_SECONDS = 45 * 60;
 export const CARDIO_RECOMMENDED_CAP_MINUTES = CARDIO_RECOMMENDED_CAP_SECONDS / 60;
 
 export type CardioIntensity = 'leve' | 'moderado';

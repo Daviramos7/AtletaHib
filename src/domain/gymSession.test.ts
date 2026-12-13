@@ -87,12 +87,12 @@ describe('snapshots planejados e realizados', () => {
     expect(buildCardioPlanSnapshot({ selectedDay: { day_kind: 'strength_cardio' }, selectedChoice: 'Esteira 15 min' })).toMatchObject({ planned: true, activity_label: 'Esteira 15 min', target_minutes: 15 });
   });
 
-  it('aceita até o teto central (25 min) numa prescrição textual', () => {
-    expect(buildCardioPlanSnapshot({ selectedDay: { day_kind: 'strength_cardio' }, selectedChoice: 'Esteira 25 min' }).target_minutes).toBe(25);
+  it('aceita até o teto central (45 min) numa prescrição textual', () => {
+    expect(buildCardioPlanSnapshot({ selectedDay: { day_kind: 'strength_cardio' }, selectedChoice: 'Esteira 45 min' }).target_minutes).toBe(45);
   });
 
-  it('limita ao teto central uma prescrição textual de 40 minutos', () => {
-    expect(buildCardioPlanSnapshot({ selectedDay: { day_kind: 'strength_cardio' }, selectedChoice: 'Esteira 40 min' }).target_minutes).toBe(25);
+  it('limita ao teto central uma prescrição textual de 60 minutos', () => {
+    expect(buildCardioPlanSnapshot({ selectedDay: { day_kind: 'strength_cardio' }, selectedChoice: 'Esteira 60 min' }).target_minutes).toBe(45);
   });
 
   it('usa a prescrição fixa do dia (duração e intensidade) no snapshot', () => {
@@ -119,8 +119,9 @@ describe('snapshots planejados e realizados', () => {
     [10, 10],
     [20, 20],
     [25, 25],
-    [26, 25],
-    [60, 25],
+    [45, 45],
+    [46, 45],
+    [60, 45],
   ])('normaliza prescrição pronta de %j min para %j min', (input, output) => {
     expect(normalizeCardioPlanSnapshot({ planned: true, target_minutes: input }).target_minutes).toBe(output);
   });
